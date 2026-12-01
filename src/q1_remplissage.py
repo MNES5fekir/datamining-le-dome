@@ -65,6 +65,13 @@ plt.savefig("figures/q1_remplissage_par_groupe.png", dpi=150)
 # éviter une colonne redondante.
 cv = KFold(n_splits=5, shuffle=True, random_state=42)
 
+# Le jour en 6 colonnes 0/1 ajoute beaucoup de colonnes pour 92 lignes :
+# les jours qui ne servent à rien peuvent cacher un jour qui compte.
+# On teste donc aussi un seul indicateur : samedi oui (1) ou non (0),
+# avec les deux versions du jour (colonne saisie et jour tiré de la date).
+ev["samedi"] = (ev["jour_semaine"] == "sam").astype(int)
+ev["samedi_date"] = (ev["jour_date"] == "sam").astype(int)
+
 
 def r2_validation_croisee(colonnes):
     X = pd.get_dummies(ev[colonnes], drop_first=True, dtype=int)
@@ -84,6 +91,8 @@ modeles = {
     "notoriété + capacité + prix": ["notoriete_artiste", "capacite", "prix_moyen_eur"],
     "+ genre": ["notoriete_artiste", "capacite", "prix_moyen_eur", "genre"],
     "+ genre + jour": ["notoriete_artiste", "capacite", "prix_moyen_eur", "genre", "jour_semaine"],
+    "+ samedi (jour_semaine)": ["notoriete_artiste", "capacite", "prix_moyen_eur", "samedi"],
+    "+ samedi (calculé depuis date)": ["notoriete_artiste", "capacite", "prix_moyen_eur", "samedi_date"],
 }
 print("\nR² en validation croisée (5 paquets) : moyenne ± écart-type")
 resultats = {}
@@ -98,7 +107,7 @@ for nom, cols in modeles.items():
 plt.figure(figsize=(8, 4.5))
 noms = list(resultats.keys())
 valeurs = [max(v, 0) for v in resultats.values()]  # négatif affiché à 0
-plt.barh(noms, valeurs, color=["darkorange" if "jour" in n else "steelblue" for n in noms])
+plt.barh(noms, valeurs, color=["darkorange" if ("jour" in n or "samedi" in n) else "steelblue" for n in noms])
 plt.gca().invert_yaxis()
 plt.xlabel("R² en validation croisée (valeurs négatives ramenées à 0)")
 plt.title("Part du remplissage expliquée, sur des événements non vus")
@@ -106,19 +115,28 @@ plt.tight_layout()
 plt.savefig("figures/q1_r2_par_modele.png", dpi=150)
 
 # ---------------------------------------------------------------------------
-# 3. Le modèle retenu : notoriété + capacité + prix, ajusté sur tout le fichier
+# 3. Le modèle retenu : notoriété + capacité + prix + samedi
 # ---------------------------------------------------------------------------
-colonnes = ["notoriete_artiste", "capacite", "prix_moyen_eur"]
+colonnes = ["notoriete_artiste", "capacite", "prix_moyen_eur", "samedi"]
 modele = LinearRegression().fit(ev[colonnes], ev["taux_remplissage"])
 coef = dict(zip(colonnes, modele.coef_))
 print("\nModèle retenu : taux = "
       f"{coef['notoriete_artiste']:.5f} x notoriété "
       f"{coef['capacite']:+.6f} x capacité "
-      f"{coef['prix_moyen_eur']:+.5f} x prix {modele.intercept_:+.3f}")
-print(f"  +10 points de notoriété     -> {1000 * coef["notoriete_artiste"]:+.1f} points de remplissage")
-print(f"  +1 000 places de capacité   -> {100000 * coef["capacite"]:+.1f} points de remplissage")
-print(f"  salle à 9 800 places : +10 points de notoriété = "
-      f"{10 * coef['notoriete_artiste'] * 9800:+.0f} billets")
+      f"{coef['prix_moyen_eur']:+.5f} x prix "
+      f"{coef['samedi']:+.3f} x samedi {modele.intercept_:+.3f}")
+print(f"  +10 points de notoriété   -> {1000 * coef['notoriete_artiste']:+.1f} points de remplissage")
+print(f"  +1 000 places de capacité -> {100000 * coef['capacite']:+.1f} points de remplissage")
+print(f"  un samedi                 -> {100 * coef['samedi']:+.1f} points de remplissage")
+
+# Même modèle sur le nombre de billets, pour parler en billets à la direction
+modele_billets = LinearRegression().fit(ev[colonnes], ev["billets_vendus"])
+print(f"  un samedi                 -> {modele_billets.coef_[3]:+.0f} billets")
+
+# Les artistes du samedi sont-ils plus connus ? Si oui, l'effet samedi
+# viendrait en fait des artistes. On compare les moyennes.
+print("\nComparaison samedi / autres jours")
+print(ev.groupby("samedi")[["notoriete_artiste", "capacite", "prix_moyen_eur"]].mean().round(1))
 
 # Contrôle des résidus : sont-ils sans forme ? (cours séance 3)
 predit = modele.predict(ev[colonnes])
@@ -133,15 +151,16 @@ plt.tight_layout()
 plt.savefig("figures/q1_residus.png", dpi=150)
 
 # ---------------------------------------------------------------------------
-# 4. Décision : quelle configuration de salle selon la notoriété ?
+# 4. Décision : quelle configuration de salle, et à qui donner les samedis ?
 # ---------------------------------------------------------------------------
 prix_median = ev["prix_moyen_eur"].median()
 print(f"\nPrévision par configuration (prix fixé à la médiane, {prix_median:.0f} €)")
 lignes = []
 for notoriete in [10, 30, 50, 70, 90]:
     for capacite in [6500, 9800, 15800]:
-        x = pd.DataFrame([[notoriete, capacite, prix_median]], columns=colonnes)
-        taux = modele.predict(x)[0]
-        lignes.append([notoriete, capacite, taux, taux * capacite])
-config = pd.DataFrame(lignes, columns=["notoriete", "capacite", "taux_prevu", "billets_prevus"])
+        for samedi in [0, 1]:
+            x = pd.DataFrame([[notoriete, capacite, prix_median, samedi]], columns=colonnes)
+            taux = min(modele.predict(x)[0], 1)  # une salle ne se remplit pas à plus de 100 %
+            lignes.append([notoriete, capacite, samedi, taux, taux * capacite])
+config = pd.DataFrame(lignes, columns=["notoriete", "capacite", "samedi", "taux_prevu", "billets_prevus"])
 print(config.round({"taux_prevu": 2, "billets_prevus": 0}).to_string(index=False))
