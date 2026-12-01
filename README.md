@@ -12,6 +12,7 @@ python src/nettoyage.py
 python src/q1_remplissage.py
 python src/q2_prix.py
 python src/q3_prevision.py
+python src/q7_segments.py
 ```
 
 Les graphiques sont enregistrés dans le dossier `figures/`. Les fichiers de départ sont dans `data/` et on ne les modifie jamais, tout le nettoyage se fait dans `src/nettoyage.py`. Quand on le lance seul, il écrit les deux fichiers nettoyés dans `data/propre/` (dossier non versionné, il se recrée à chaque fois). Le fichier `src/modele_ventes.py` contient les fonctions de la question 3 qui pourront resservir pour les autres questions sur les ventes.
@@ -136,3 +137,32 @@ Pour la marge d'erreur, on a pris toutes les erreurs faites sur des soirées non
 Avec ce modèle, on se trompe en moyenne de 750 billets, contre 1 390 si on annonce simplement la moyenne de la saison : l'erreur est presque divisée par deux.
 
 Ce qu'on conseille au Dôme, c'est d'annoncer deux chiffres au producteur : la prévision du modèle, et le bas de la fourchette comme engagement, puisque 9 soirées sur 10 vendent au moins ce chiffre. Il faudra aussi vérifier avec le Dôme quelle colonne du jour est la bonne : c'est le samedi de `jour_semaine` qui améliore la prévision, pas celui calculé depuis la date, donc c'est plutôt la date qui semble fausse.
+
+## Question 7 : combien de types de public, et lesquels ?
+
+Aujourd'hui le Dôme traite tous ses spectateurs pareil. La question est de savoir s'il y a en fait plusieurs publics, combien, et à quoi ils ressemblent, avec des noms qu'un directeur peut reprendre en comité. Personne ne nous donne la bonne réponse à l'avance : c'est un problème non supervisé, il faut regrouper les spectateurs qui se ressemblent. Le code est dans `src/q7_segments.py`.
+
+On décrit chaque spectateur par six comportements : son âge, le prix payé, combien de jours avant il a acheté, ce qu'il a dépensé au bar, combien de minutes avant le début il est arrivé, et s'il était déjà venu (1 ou 0). On écarte les 17 billets dont on ne connaît pas le prix ou la dépense au bar, et on remplace les âges manquants par l'âge médian (35 ans) pour ne pas perdre ces spectateurs pour une seule information. Il reste 683 spectateurs.
+
+On a volontairement laissé de côté « revient la saison suivante », parce que c'est justement ce qu'on compare entre les groupes en Q8. Si on s'en servait pour faire les groupes, on trouverait forcément des groupes qui reviennent plus ou moins, et ça ne prouverait rien.
+
+On a utilisé le k-means : nos six variables sont des nombres, et il donne pour chaque groupe un spectateur « moyen » facile à décrire et à nommer. On n'a pas pris DBSCAN, qui sert plutôt à trouver des points isolés. Avant le k-means, on a standardisé les variables (moyenne 0, écart-type 1) : le k-means calcule des distances, et sans ça le délai d'achat, qui va jusqu'à 187 jours, aurait écrasé le « déjà venu » qui vaut 0 ou 1.
+
+Pour le nombre de groupes, on a testé de 2 à 10. La courbe du coude n'a pas de cassure nette, donc on s'est surtout servi de la silhouette, qui dit si chaque spectateur est bien rangé dans son groupe plutôt que dans le voisin.
+
+| Nombre de groupes | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|
+| Silhouette | 0,19 | 0,21 | 0,20 | 0,19 | 0,18 |
+
+La silhouette est la meilleure à 3 groupes et presque aussi bonne à 4. À 3 groupes on retrouve les habitués, les nouveaux et les loges. Le 4e groupe ajoute des gens qui achètent environ 3 mois à l'avance : c'est un vrai public, avec une action possible derrière (l'avant-première). On a donc gardé 4 groupes.
+
+Avant de faire confiance au résultat, on a relancé le k-means avec 10 points de départ différents : on retrouve presque exactement les mêmes groupes (indice de Rand ajusté de 0,94, où 1 veut dire identique). Sans l'heure d'arrivée, qui change peu d'un spectateur à l'autre, les groupes restent quasiment les mêmes (0,93). Par contre une silhouette autour de 0,2 veut dire que les groupes se chevauchent : ce sont des tendances, pas des cases bien séparées.
+
+| Public | Part du public | Ce qui le distingue |
+|---|---|---|
+| Habitués | 34 % | Tous déjà venus, et 80 % reviennent la saison suivante |
+| Nouveaux venus | 43 % | Jamais venus, seulement 43 % reviennent, c'est le plus gros public |
+| Anticipateurs | 16 % | Achètent 98 jours avant en moyenne, contre 31 jours pour les autres |
+| Loges premium | 7 % | Presque tous en loge, 27 € au bar, soit 5 fois plus que les autres |
+
+L'âge, le prix payé et l'heure d'arrivée bougent très peu d'un groupe à l'autre. Ce qui sépare vraiment les publics, c'est le fait d'être déjà venu, le moment de l'achat et la loge. Pour le Dôme, ça veut dire que traiter tout le monde pareil fait passer à côté de quatre publics qui n'ont pas les mêmes besoins : la Q8 propose une action pour chacun.
