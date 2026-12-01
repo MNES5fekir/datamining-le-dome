@@ -1,10 +1,10 @@
-# Datamining — Sujet 8 : Le Dôme
+# Datamining - Sujet 8 : Le Dôme
 
-Projet de fin de module (Datamining, B3). Le Dôme est une salle de spectacle qui veut arrêter de piloter à l'intuition : remplissage, prix, prévision des ventes, bar, types de public et flux d'arrivée.
+Projet de fin de module de datamining (B3). On a choisi le sujet du Dôme, une salle de spectacle qui veut mieux comprendre ses ventes, son bar et ses spectateurs au lieu de tout décider au feeling.
 
-## Lancer le code
+## Comment lancer le code
 
-Toutes les commandes se lancent depuis la racine du dépôt :
+Il faut se placer à la racine du dépôt puis lancer :
 
 ```
 pip install -r requirements.txt
@@ -12,53 +12,44 @@ python src/nettoyage.py
 python src/q1_remplissage.py
 ```
 
-Les graphiques sont enregistrés dans `figures/`.
+Les graphiques sont enregistrés dans le dossier `figures/`. Les fichiers de départ sont dans `data/` et on ne les modifie jamais, tout le nettoyage se fait dans `src/nettoyage.py`.
 
-## Organisation du dépôt
+## Nettoyage du fichier des événements
 
-- `data/` : les deux fichiers fournis, non modifiés.
-- `src/nettoyage.py` : chargement et nettoyage, avec chaque décision écrite en commentaire.
-- `src/q1_remplissage.py` : question 1.
-- `figures/` : graphiques utilisés dans les slides.
+Le fichier des événements a 98 lignes mais il n'est pas propre. On a noté chaque problème et ce qu'on a décidé d'en faire.
 
-## Qualité des données — fichier événements
+- EV331 et EV340 sont présents deux fois à l'identique. On supprime la copie, il reste donc 96 événements.
+- Trois soirées (EV303, EV355 et EV374) ont 0 billet vendu, alors que le fichier des billets contient des ventes pour elles. Le 0 n'est donc pas possible, on le remplace par une valeur manquante.
+- La notoriété de l'artiste manque pour EV303 et EV362. On ne l'invente pas, on laisse juste ces lignes de côté quand on a besoin de la notoriété.
+- Neuf artistes ont une notoriété de 100 pile. On pense que l'échelle est bloquée à 100, on garde ces lignes mais l'effet de la notoriété en haut de l'échelle est sûrement un peu sous-estimé.
+- Trois événements ont un prix moyen bloqué autour de 18 € alors que certains billets sont vendus trois fois plus cher. On les garde mais on les surveillera pour la question sur le prix.
+- La colonne `jour_semaine` ne colle avec la date que dans 17,7 % des cas. On ne sait pas laquelle des deux est fausse, donc pour la question 1 on a testé les deux.
+- En additionnant les billets vendus on trouve environ 532 000 billets, alors que le sujet parle de 180 000 entrées par saison. On n'a pas d'explication, il faudra demander au Dôme ce que compte vraiment cette colonne.
 
-Le fichier compte 98 lignes. Voici ce que nous avons trouvé et ce que nous en avons fait.
+## Question 1 : qu'est-ce qui fait le remplissage ?
 
-| Problème | Décision |
+La programmation pense que tout dépend de l'artiste, l'exploitation pense que tout dépend du jour. Pour les départager, on a regardé le taux de remplissage (billets vendus divisés par la capacité) plutôt que le nombre de billets, parce que la salle existe en trois tailles (6 500, 9 800 et 15 800 places) et qu'on ne peut pas comparer 5 000 billets dans une petite salle et dans une grande. Après nettoyage il nous reste 92 événements utilisables.
+
+On a d'abord calculé le remplissage moyen par groupe : par tranche de notoriété, par jour, par taille de salle et par genre. C'est simple et ça donne déjà une bonne idée. Le remplissage passe de 45 % pour les artistes les moins connus à 77 % pour les plus connus. Il passe aussi de 75 % dans la petite configuration à 45 % dans la grande. Par jour les écarts sont plus petits : le samedi monte à 66 % et les autres jours tournent entre 47 et 59 %.
+
+Le problème c'est qu'en regardant les variables une par une on peut se faire avoir, par exemple si les gros artistes passaient surtout le samedi. On a donc fait une régression linéaire avec plusieurs variables en même temps. Pour savoir si une variable sert vraiment, on n'a pas regardé le R² sur les données d'entraînement, parce qu'il augmente dès qu'on ajoute une colonne même inutile. On a utilisé une validation croisée en 5 paquets : le modèle est testé sur des événements qu'il n'a pas vus. Avec seulement 92 lignes, un seul découpage entraînement/test aurait trop dépendu du hasard. Le genre et le jour étant du texte, on les a transformés en colonnes 0/1 avec `get_dummies`.
+
+| Variables utilisées | R² en validation croisée |
 |---|---|
-| EV331 et EV340 en double | Écartés : on garde une seule copie, il reste 96 événements. |
-| `billets_vendus` = 0 pour EV303, EV355, EV374 alors que des billets existent pour ces soirées | Corrigés en valeur manquante : 0 est impossible ici. |
-| `notoriete_artiste` manquante (EV303, EV362) | Signalée, lignes écartées seulement quand la notoriété est utilisée. |
-| `notoriete_artiste` = 100 pour 9 événements | Signalée et gardée : l'échelle est plafonnée, l'effet en haut d'échelle est sans doute sous-estimé. |
-| `prix_moyen_eur` bloqué vers 18 € (EV316, EV320, EV329) | Signalé et gardé : valeur plancher probable, à surveiller pour la question 2. |
-| `jour_semaine` ne correspond à la date que pour 17,7 % des événements | Signalé : on ne sait pas quelle colonne est fausse, on teste donc les deux. |
-| Somme des billets vendus ≈ 532 000 alors que le sujet annonce 180 000 entrées par saison | Signalé : la définition de la colonne est à confirmer avec Le Dôme. |
+| notoriété seule | 0,20 |
+| capacité seule | 0,15 |
+| jour seul | négatif |
+| genre seul | négatif |
+| notoriété + capacité | 0,55 |
+| notoriété + capacité + prix | 0,57 |
+| tout, avec genre et jour | 0,58 |
 
-## Question 1 — Qu'est-ce qui fait vraiment le remplissage ?
+Un R² négatif veut dire que le modèle fait moins bien que de donner la moyenne à tout le monde. Le jour tout seul ne prédit donc rien, que ce soit avec la colonne `jour_semaine` ou avec le jour recalculé depuis la date. Et quand on l'ajoute à la notoriété et à la capacité, le score ne bouge pas. Le samedi a l'air meilleur au premier abord, mais en fait ça s'explique par les artistes et les salles programmés ce jour-là.
 
-**Ce qu'on a compris de la question.** La programmation pense que tout dépend de l'artiste, l'exploitation que tout dépend du jour. On mesure le remplissage par le taux `billets_vendus / capacite` plutôt que par le nombre de billets, car les trois configurations de salle (6 500, 9 800 et 15 800 places) ne sont pas comparables en nombre brut. On travaille sur 92 événements (ceux où le remplissage et la notoriété sont connus).
+Avant de faire confiance au résultat, on a vérifié plusieurs choses. Les trois soirées à 0 billet tombaient toutes un samedi : si on les avait gardées, le samedi aurait paru moins bon qu'il ne l'est. On a aussi testé les deux versions du jour puisque la colonne n'est pas fiable, et on a tracé les résidus du modèle, qui ne montrent pas de forme particulière.
 
-**Méthode.** D'abord une exploration : le remplissage moyen par tranche de notoriété, par jour, par capacité et par genre. Ensuite une régression linéaire multivariée, parce qu'une variable regardée seule peut en cacher une autre et qu'un coefficient n'a de sens qu'en présence des autres variables. Pour comparer les variables, on ne regarde pas le R² sur les données d'apprentissage (qui monte dès qu'on ajoute une colonne, même inutile) mais le R² en validation croisée sur 5 paquets, c'est-à-dire sur des événements que le modèle n'a pas vus. Avec seulement 92 lignes, un seul découpage apprentissage/test serait trop dépendant du hasard. Les colonnes texte (genre, jour) sont transformées en colonnes 0/1.
+Dans le modèle retenu (notoriété, capacité et prix), 10 points de notoriété en plus donnent environ 3,9 points de remplissage, soit à peu près 380 billets dans la salle de 9 800 places. À l'inverse, 1 000 places de plus font baisser le remplissage d'environ 3,2 points.
 
-**Ce qu'on a vérifié avant de faire confiance au résultat.** Les doublons et les ventes à 0 ont été retirés avant le calcul : les trois ventes à 0 étaient toutes un samedi et faisaient baisser le samedi à tort. Comme la colonne du jour est douteuse, on a testé le jour tel qu'il est saisi et le jour recalculé depuis la date : aucun des deux n'apporte quoi que ce soit. Enfin, les résidus du modèle retenu ne montrent pas de forme particulière.
+Pour nous, c'est la programmation qui a le plus raison : le remplissage dépend surtout de l'artiste et de la taille de salle choisie, et le jour ne change presque rien. Il faut quand même rester prudent, parce que la colonne du jour n'est pas cohérente avec la date et qu'on parle ici de liens entre variables, pas forcément de causes.
 
-**Résultats.**
-
-| Ce qu'on utilise pour prédire le remplissage | R² en validation croisée |
-|---|---|
-| Notoriété seule | 0,20 |
-| Capacité seule | 0,15 |
-| Jour seul (saisi ou recalculé) | négatif : pire que la moyenne |
-| Genre seul | négatif |
-| Notoriété + capacité | 0,55 |
-| Notoriété + capacité + prix | 0,57 |
-| + genre + jour | 0,58 : rien de plus |
-
-- Le remplissage passe de 45 % pour les artistes les moins connus (notoriété < 20) à 77 % pour les plus connus (≥ 80).
-- À lui seul, le jour ne prédit rien sur des événements nouveaux. Le samedi est un peu au-dessus (66 % contre 47 à 59 % les autres jours), mais une fois la notoriété et la salle prises en compte, ajouter le jour n'améliore pas la prévision.
-- Dans le modèle retenu : +10 points de notoriété = +3,9 points de remplissage, soit environ 380 billets en salle de 9 800 places. +1 000 places de capacité = −3,2 points de remplissage.
-
-**Conclusion.** Ni l'un ni l'autre n'a entièrement raison, mais c'est la programmation qui est la plus proche : le remplissage dépend d'abord de l'artiste (notoriété) et de la taille de salle choisie. Le jour n'a pas d'effet mesurable dans ces données. Ce résultat est à nuancer, car la colonne du jour est incohérente avec la date et doit être vérifiée par Le Dôme. Il s'agit de corrélations, pas forcément de causes.
-
-**Recommandation.** Choisir la configuration de salle selon la notoriété de l'artiste, plutôt que de se battre pour un créneau le samedi. Pour un artiste peu connu (notoriété ≈ 10–30), le modèle prévoit presque autant de billets en 9 800 places qu'en 15 800 places (environ 4 700 contre 4 500, puis 5 400 contre 5 700), avec une salle remplie à 50–55 % au lieu de 30–35 %. La grande configuration ne se justifie qu'à partir d'une notoriété d'environ 50.
+Ce qu'on conseille au Dôme, c'est de choisir la taille de salle en fonction de la notoriété de l'artiste plutôt que de chercher à tout prix un samedi. Pour un artiste peu connu (notoriété entre 10 et 30), le modèle prévoit à peu près autant de billets en 9 800 places qu'en 15 800 places (environ 4 700 contre 4 500, puis 5 400 contre 5 700), mais avec une salle remplie autour de 50 % au lieu de 30 à 35 %. La grande configuration ne vaut le coup qu'à partir d'une notoriété d'environ 50.
