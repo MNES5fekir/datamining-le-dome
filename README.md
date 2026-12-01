@@ -73,7 +73,7 @@ On décrit chaque spectateur par six comportements : son âge, le prix payé, co
 
 On a volontairement laissé de côté « revient la saison suivante », parce que c'est justement ce qu'on compare entre les groupes en Q8. Si on s'en servait pour faire les groupes, on trouverait forcément des groupes qui reviennent plus ou moins, et ça ne prouverait rien.
 
-On a utilisé le k-means : nos six variables sont des nombres, et il donne pour chaque groupe un spectateur « moyen » facile à décrire et à nommer. On n'a pas pris DBSCAN, qui sert plutôt à trouver des points isolés. Avant le k-means, on a standardisé les variables (moyenne 0, écart-type 1) : le k-means calcule des distances, et sans ça le délai d'achat, qui va jusqu'à 187 jours, aurait écrasé le « déjà venu » qui vaut 0 ou 1.
+On a utilisé le k-means : nos six variables sont des nombres, et il donne pour chaque groupe un spectateur « moyen » facile à décrire et à nommer. On a aussi essayé DBSCAN (voir plus bas), mais il convient moins bien à cette question. Avant le k-means, on a standardisé les variables (moyenne 0, écart-type 1) : le k-means calcule des distances, et sans ça le délai d'achat, qui va jusqu'à 187 jours, aurait écrasé le « déjà venu » qui vaut 0 ou 1.
 
 Pour le nombre de groupes, on a testé de 2 à 10. La courbe du coude n'a pas de cassure nette, donc on s'est surtout servi de la silhouette, qui dit si chaque spectateur est bien rangé dans son groupe plutôt que dans le voisin.
 
@@ -84,6 +84,19 @@ Pour le nombre de groupes, on a testé de 2 à 10. La courbe du coude n'a pas de
 La silhouette est la meilleure à 3 groupes et presque aussi bonne à 4. À 3 groupes on retrouve les habitués, les nouveaux et les loges. Le 4e groupe ajoute des gens qui achètent environ 3 mois à l'avance : c'est un vrai public, avec une action possible derrière (l'avant-première). On a donc gardé 4 groupes.
 
 Avant de faire confiance au résultat, on a relancé le k-means avec 10 points de départ différents : on retrouve presque exactement les mêmes groupes (indice de Rand ajusté de 0,94, où 1 veut dire identique). Sans l'heure d'arrivée, qui change peu d'un spectateur à l'autre, les groupes restent quasiment les mêmes (0,93). Par contre une silhouette autour de 0,2 veut dire que les groupes se chevauchent : ce sont des tendances, pas des cases bien séparées.
+
+On a aussi vérifié si DBSCAN, l'autre méthode de regroupement vue en cours, faisait mieux, sur exactement les mêmes données. DBSCAN regroupe les zones où les spectateurs sont très proches et met à part, dans le « bruit », ceux qui ne sont dans aucune zone dense. Son résultat dépend surtout du réglage `eps`, la distance en dessous de laquelle deux spectateurs sont voisins. On l'a fait varier autour des valeurs suggérées par les données (la distance médiane au 12e voisin est de 1,3) :
+
+| eps | Groupes trouvés | Spectateurs dans aucun groupe |
+|---|---|---|
+| 1,0 | 2 | 443 |
+| 1,2 | 2 | 210 |
+| 1,4 | 3 | 98 |
+| 1,6 | 3 | 58 |
+| 1,8 | 3 | 31 |
+| 2,0 | 2 | 16 |
+
+DBSCAN ne trouve que 2 ou 3 groupes, qui séparent surtout les déjà venus des nouveaux. Les acheteurs en avance n'apparaissent jamais, et les loges ressortent au mieux en un petit groupe de 10 à 25 personnes. Surtout, il laisse entre 16 et 443 spectateurs dans aucun groupe selon le réglage, et le résultat change beaucoup d'un réglage à l'autre. Comme le Dôme veut une action pour chaque spectateur, et que nos publics se chevauchent au lieu de former des paquets bien séparés, on garde le k-means, qui range tout le monde et donne des groupes stables. DBSCAN reste utile pour la Q9, où l'on cherche justement les comportements qui sortent de l'ordinaire.
 
 | Public | Part du public | Ce qui le distingue |
 |---|---|---|
