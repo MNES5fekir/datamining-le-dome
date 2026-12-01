@@ -57,6 +57,39 @@ def charger_evenements(verbose=True):
     return ev
 
 
+def charger_billets(verbose=True):
+    bi = pd.read_csv(DOSSIER_DATA + "Dome_billets.csv")
+    n_depart = len(bi)
+
+    # 1) 120 billets apparaissent deux fois à l'identique (même identifiant).
+    # Décision : ÉCARTER la copie, sinon ces spectateurs comptent double.
+    bi = bi.drop_duplicates()
+
+    # 2) L'âge 12 revient 36 fois, contre 3 à 7 fois pour 13, 14, 15 ou 16 ans,
+    # et ces « enfants » dépensent plus au bar que les adultes, parfois 30 € en loge.
+    # Décision : CORRIGER en valeur manquante, 12 est une valeur saisie par défaut.
+    bi.loc[bi["age"] == 12, "age"] = np.nan
+
+    # 3) Trois billets sont payés 0 € : ce sont sûrement des invitations.
+    # Décision : SIGNALER (colonne invitation) et mettre le prix en manquant,
+    # pour ne pas faire baisser les moyennes de prix.
+    bi["invitation"] = bi["prix_paye_eur"] == 0
+    bi.loc[bi["invitation"], "prix_paye_eur"] = np.nan
+
+    # 4) conso_bar_eur manque pour 14 billets.
+    # Décision : SIGNALER et laisser manquant : ne pas savoir n'est pas 0 €.
+
+    # 5) arrivee_min_avant est négatif pour 30 billets (jusqu'à 20 min de retard).
+    # Décision : GARDER, ce sont des retardataires, c'est plausible.
+
+    if verbose:
+        print("Billets :", n_depart, "lignes ->", len(bi), "après doublons")
+        print("  âges manquants (dont âge 12) :", bi["age"].isna().sum())
+        print("  invitations à 0 €            :", bi["invitation"].sum())
+        print("  conso bar manquante          :", bi["conso_bar_eur"].isna().sum())
+    return bi
+
+
 def controle_jour_date(ev):
     """Part des événements dont jour_semaine correspond à la date."""
     accord = (ev["jour_semaine"] == ev["jour_date"]).mean()
@@ -67,3 +100,4 @@ def controle_jour_date(ev):
 if __name__ == "__main__":
     ev = charger_evenements()
     controle_jour_date(ev)
+    charger_billets()
