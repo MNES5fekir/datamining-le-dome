@@ -10,9 +10,11 @@ Démarche :
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
+from sklearn.cluster import DBSCAN, KMeans
 from sklearn.metrics import adjusted_rand_score, silhouette_score
+from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
 from nettoyage import charger_billets
@@ -84,6 +86,30 @@ print(f"\nStabilité (10 autres départs) : indice de Rand ajusté moyen {sum(sc
 sans_arrivee = [i for i, v in enumerate(variables) if v != "arrivee_min_avant"]
 autre = KMeans(n_clusters=K, n_init=20, random_state=0).fit(X[:, sans_arrivee]).labels_
 print(f"Sans l'heure d'arrivée : indice de Rand ajusté {adjusted_rand_score(d['groupe'], autre):.2f}")
+
+# c) Comparaison avec DBSCAN, sur exactement les mêmes données.
+#    DBSCAN regroupe les zones denses et met à part (étiquette -1 = « bruit »)
+#    les points qui ne sont dans aucune zone dense.
+#    min_samples = 12 : environ deux fois le nombre de variables (règle courante).
+#    Pour choisir eps, on regarde la distance de chaque spectateur à son 12e voisin.
+min_samples = 12
+distances = NearestNeighbors(n_neighbors=min_samples).fit(X).kneighbors(X)[0][:, -1]
+print("\nDBSCAN — distance au 12e voisin (médiane, 90e centile) :",
+      round(np.median(distances), 2), round(np.quantile(distances, 0.9), 2))
+
+lignes = []
+for eps in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]:
+    etiquettes = DBSCAN(eps=eps, min_samples=min_samples).fit(X).labels_
+    tailles = pd.Series(etiquettes[etiquettes >= 0]).value_counts().tolist()
+    lignes.append([eps, len(tailles), int((etiquettes == -1).sum()), tailles])
+comparaison = pd.DataFrame(lignes, columns=["eps", "groupes", "spectateurs_hors_groupe", "tailles"])
+print("DBSCAN selon le réglage eps")
+print(comparaison.to_string(index=False))
+# Résultat : 2 ou 3 groupes seulement (surtout « déjà venu » contre « nouveau »),
+# les acheteurs en avance n'apparaissent jamais, les loges au mieux en un groupe de 10 à 25,
+# et entre 16 et 443 spectateurs rangés dans aucun groupe selon eps.
+# La direction veut une action pour chaque spectateur et nos publics se chevauchent :
+# on garde donc le k-means. DBSCAN servira plutôt en Q9 pour repérer les comportements atypiques.
 
 # ---------------------------------------------------------------------------
 # 4. Portrait des groupes et noms
