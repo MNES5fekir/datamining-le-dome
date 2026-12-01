@@ -1,0 +1,20 @@
+{
+  "billets_entrainement": 512,
+  "consommateurs_entrainement": 459,
+  "non_consommateurs_entrainement": 53,
+  "ages_manquants_entrainement": 10,
+  "notorietes_manquantes_entrainement": 15,
+  "ages_12_entrainement": 20,
+  "diagnostic_distances": {
+    "nombre_de_paires_voisins": 2560,
+    "distance_au_5e_voisin_mediane": 1.5035550703570264,
+    "part_distance_carree_par_variable": {
+      "prix_paye_eur": 0.1868117373881569,
+      "achat_jours_avant": 0.16530265571182443,
+      "capacite": 0.09902638620588029,
+      "zone": 0.1651175873375359,
+      "deja_venu": 0.06688307335191328,
+      "genre": 0.31685856000468915
+    }
+  }
+}
