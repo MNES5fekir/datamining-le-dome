@@ -1,4 +1,4 @@
-"""Questions 5 et 6 : classification KNN et classement par événement.
+"""Question 5 : prédire si un spectateur consommera au bar.
 
 Exécution depuis la racine : python src/q5_bar.py
 Les CSV du groupe ne sont jamais modifiés.

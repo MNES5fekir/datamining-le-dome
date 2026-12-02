@@ -27,8 +27,7 @@ from q5_bar import (
     creer_modele,
 )
 
-# Les variantes sont fixées avant comparaison. Leur résultat ne doit pas servir
-# à réutiliser le test déjà observé comme nouveau test indépendant.
+# On compare les variantes sur l'entraînement : le test a déjà été observé.
 VARIANTES = {
     "reference": (NUMERIQUES, CATEGORIELLES),
     "reference_sans_standardisation": (NUMERIQUES, CATEGORIELLES),
@@ -107,7 +106,7 @@ def comparer_variables(train, plis):
 
 
 def diagnostiquer_voisins(train, plis):
-    """Décompose les distances aux cinq voisins, hors pli de validation."""
+    """Décompose les distances entre chaque billet de validation et ses voisins."""
     sommes = {nom: 0.0 for nom in NUMERIQUES + CATEGORIELLES}
     total_paires = 0
     distance_cinquieme = []
