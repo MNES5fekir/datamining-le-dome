@@ -1,0 +1,33 @@
+{
+  "k": 5,
+  "ciblage_test_quota_3000": {
+    "quota_par_evenement": 3000,
+    "selectionnes": 174,
+    "consommateurs_modele": 155,
+    "consommateurs_sans_modele_ordre_id": 155,
+    "consommateurs_aleatoire_esperance": 155.0,
+    "precision_modele": 0.8908045977011494,
+    "precision_sans_modele": 0.8908045977011494,
+    "precision_aleatoire_attendue": 0.8908045977011494
+  },
+  "ciblage_test_quota_3_demonstration": {
+    "quota_par_evenement": 3,
+    "selectionnes": 57,
+    "consommateurs_modele": 49,
+    "consommateurs_sans_modele_ordre_id": 50,
+    "consommateurs_aleatoire_esperance": 51.170862470862474,
+    "precision_modele": 0.8596491228070176,
+    "precision_sans_modele": 0.8771929824561403,
+    "precision_aleatoire_attendue": 0.8977344293133768
+  },
+  "egalites_scores_test_quota_3": {
+    "quota": 3,
+    "effectifs_par_score": {
+      "0.60": 13,
+      "0.80": 53,
+      "1.00": 108
+    },
+    "evenements_avec_choix": 19,
+    "evenements_avec_egalite_a_la_frontiere": 18
+  }
+}
