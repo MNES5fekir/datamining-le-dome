@@ -1,0 +1,54 @@
+{
+  "audit": {
+    "billets_bruts": 820,
+    "doublons_exacts": 120,
+    "billets_distincts": 700,
+    "evenements_distincts": 96,
+    "billets_apres_jointure": 700,
+    "evenements_representes": 94,
+    "conso_positive": 614,
+    "conso_nulle": 72,
+    "conso_inconnue": 14,
+    "prix_nuls": 3,
+    "max_billets_par_evenement": 16
+  },
+  "train_billets": 512,
+  "test_billets": 174,
+  "train_evenements": 75,
+  "test_evenements": 19,
+  "train_positifs": 459,
+  "test_positifs": 155,
+  "variables": [
+    "prix_paye_eur",
+    "achat_jours_avant",
+    "capacite",
+    "zone",
+    "deja_venu",
+    "genre"
+  ],
+  "k": 5,
+  "knn_test": {
+    "accuracy": 0.8908045977011494,
+    "accuracy_equilibree": 0.5,
+    "precision_consommateur": 0.8908045977011494,
+    "rappel_consommateur": 1.0,
+    "precision_non_consommateur": null,
+    "rappel_non_consommateur": 0.0,
+    "vrais_negatifs": 0,
+    "faux_positifs": 19,
+    "faux_negatifs": 0,
+    "vrais_positifs": 155
+  },
+  "majoritaire_test": {
+    "accuracy": 0.8908045977011494,
+    "accuracy_equilibree": 0.5,
+    "precision_consommateur": 0.8908045977011494,
+    "rappel_consommateur": 1.0,
+    "precision_non_consommateur": null,
+    "rappel_non_consommateur": 0.0,
+    "vrais_negatifs": 0,
+    "faux_positifs": 19,
+    "faux_negatifs": 0,
+    "vrais_positifs": 155
+  }
+}
