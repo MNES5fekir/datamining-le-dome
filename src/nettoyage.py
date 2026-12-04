@@ -24,43 +24,52 @@ def charger_evenements(verbose=True):
     ev = pd.read_csv(DOSSIER_DATA + "Dome_evenements.csv")
     n_depart = len(ev)
 
-    # 1) Doublons : EV331 et EV340 apparaissent deux fois à l'identique.
-    # Décision : ÉCARTER la copie, sinon ces deux événements comptent double.
+    # Probleme 1
+    # Les soirees EV331 et EV340 sont en double
+    # On supprime la copie
     ev = ev.drop_duplicates()
 
-    # 2) billets_vendus = 0 pour EV303, EV355 et EV374, alors que le fichier
-    # billets contient des billets vendus pour ces trois soirées.
-    # Décision : CORRIGER en valeur manquante (NaN), car 0 est impossible ici.
+    # Probleme 2
+    # Trois soirees ont zero billet vendu
+    # Pourtant le fichier billets a des ventes pour elles
+    # Zero est donc faux
+    # On met une valeur manquante
     ev.loc[ev["billets_vendus"] == 0, "billets_vendus"] = np.nan
 
-    # 3) notoriete_artiste manquante pour EV303 et EV362.
-    # Décision : SIGNALER, et écarter ces lignes seulement dans les analyses
-    # qui utilisent la notoriété (on n'invente pas une notoriété).
+    # Probleme 3
+    # La notoriete manque pour EV303 et EV362
+    # On ne la remplace pas
+    # On retire ces lignes seulement quand on utilise la notoriete
 
-    # 4) notoriete_artiste vaut exactement 100 pour 9 événements :
-    # l'échelle semble plafonnée à 100.
-    # Décision : SIGNALER et garder, l'effet de la notoriété en haut de
-    # l'échelle est donc probablement sous-estimé.
+    # Probleme 4
+    # Neuf vedettes ont une notoriete de 100 pile
+    # La note semble bloquee a 100
+    # On garde ces lignes
+    # Le poids de la notoriete en haut de la note est donc un peu sous estime
 
-    # 5) prix_moyen_eur bloqué vers 18 € pour EV316, EV320 et EV329, alors que
-    # des billets y sont payés jusqu'à 3 fois plus cher.
-    # Décision : SIGNALER et garder (valeur plancher probable). Vérifié en Q3 :
-    # les retirer ne change pas l'effet du prix dans la prévision des ventes.
+    # Probleme 5
+    # Trois soirees ont un prix moyen bloque vers 18 euros
+    # Des billets y sont pourtant vendus trois fois plus cher
+    # On garde ces lignes et on les signale
+    # En question 3 les retirer ne change pas le poids du prix
 
-    # 6) jour_semaine ne correspond pas au jour réel de la colonne date
-    # pour la grande majorité des événements (voir controle_jour_date).
-    # Décision : SIGNALER ; on garde les deux versions. En Q3 on constate que
-    # seul le samedi de jour_semaine améliore la prévision, pas celui de la
-    # date : c'est donc plutôt la colonne date qui est douteuse.
+    # Probleme 6
+    # Le jour de la semaine colle rarement avec la date
+    # On ne sait pas quelle colonne est fausse
+    # On garde les deux versions
+    # Seul le samedi de la colonne jour aide a prevoir
+    # La colonne date semble donc la moins fiable
     jours = {0: "lun", 1: "mar", 2: "mer", 3: "jeu", 4: "ven", 5: "sam", 6: "dim"}
     ev["date"] = pd.to_datetime(ev["date"])
     ev["jour_date"] = ev["date"].dt.dayofweek.map(jours)
 
-    # 7) Aucune vente au-dessus de la capacité (contrôlé), une seule soirée
-    # pile à capacité (EV348, complet). Rien à corriger.
+    # Controle 7
+    # Aucune soiree ne vend plus que sa capacite
+    # Une seule soiree est complete
+    # Rien a corriger
 
-    # Variable cible du remplissage : part de la salle vendue (entre 0 et 1).
-    # On divise par la capacité car les salles n'ont pas la même taille.
+    # Le remplissage est la part de la salle vendue
+    # On divise par la capacite car les salles ont des tailles differentes
     ev["taux_remplissage"] = ev["billets_vendus"] / ev["capacite"]
 
     if verbose:
@@ -73,7 +82,7 @@ def charger_evenements(verbose=True):
 
 
 def controle_jour_date(ev):
-    """Part des événements dont jour_semaine correspond à la date."""
+    # On calcule la part des soirees ou le jour colle avec la date
     accord = (ev["jour_semaine"] == ev["jour_date"]).mean()
     print(f"jour_semaine cohérent avec la date : {accord:.1%} des événements")
     return accord
