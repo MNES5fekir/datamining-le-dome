@@ -7,6 +7,8 @@ Démarche :
   3. On choisit le nombre de groupes avec le coude et la silhouette.
   4. On vérifie que les groupes sont stables, puis on les décrit et on les nomme.
 """
+import os
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -17,7 +19,7 @@ from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-from nettoyage import charger_billets
+from nettoyage import DOSSIER_PROPRE, charger_billets
 
 bi = charger_billets()
 
@@ -159,3 +161,11 @@ for ax, (col, titre, facteur) in zip(axes.flat, graphes):
     ax.tick_params(axis="x", labelsize=9)
 plt.tight_layout()
 plt.savefig("figures/q7_portrait_publics.png", dpi=150)
+
+# ---------------------------------------------------------------------------
+# 5. On garde le public de chaque spectateur pour la question 8
+# ---------------------------------------------------------------------------
+os.makedirs(DOSSIER_PROPRE, exist_ok=True)
+d["public"] = d["groupe"].map(noms)
+d[["billet_id", "public"]].to_csv(DOSSIER_PROPRE + "publics_q7.csv", index=False)
+print("\nPublic de chaque spectateur écrit dans", DOSSIER_PROPRE + "publics_q7.csv")
