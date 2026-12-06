@@ -1,132 +1,173 @@
 # Question 2 sur une hausse du prix de dix pour cent
 # On veut savoir si les ventes restent les memes
-# On reprend le modele de la question 1
-# On regarde le prix avec les autres variables
-# Le prix seul peut tromper
-# Une vedette connue peut etre chere et remplir quand meme
-# On verifie ensuite que le resultat est stable
+# On suit les etapes vues en cours
+# On reprend le modele de la question 1 et on lit le coefficient du prix
+# On verifie ensuite que ce coefficient est stable
 # Pour finir on simule la hausse sur toute la saison
+
+import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import KFold, cross_val_score
 
-from nettoyage import charger_evenements
+from nettoyage import charger_evenements, charger_billets
 
-ev = charger_evenements(verbose=False)
-ev = ev.dropna(subset=["billets_vendus", "notoriete_artiste"]).copy()
-ev["samedi"] = (ev["jour_semaine"] == "sam").astype(int)
-print("Événements utilisés :", len(ev))
-print(f"Prix moyen : de {ev['prix_moyen_eur'].min():.0f} € à {ev['prix_moyen_eur'].max():.0f} €"
-      f" (médiane {ev['prix_moyen_eur'].median():.0f} €)")
 
-# Ces trois soirees ont un prix bloque vers 18 euros
-plancher = ev["evenement_id"].isin(["EV316", "EV320", "EV329"])
+# ETAPE 1 charger et regarder
 
-colonnes = ["notoriete_artiste", "capacite", "samedi", "prix_moyen_eur"]
-cv = KFold(n_splits=5, shuffle=True, random_state=42)
+df = charger_evenements(verbose=False)
+df = df.dropna(subset=["billets_vendus", "notoriete_artiste"]).copy()
+df["samedi"] = (df["jour_semaine"] == "sam").astype(int)
+print(df.shape)
+print(df["prix_moyen_eur"].describe().round(1))
 
-# Partie 0
-# On regarde le prix tout seul
-corr = ev["prix_moyen_eur"].corr(ev["billets_vendus"])
-print(f"\nCorrélation prix / billets vendus (prix seul) : {corr:.2f}")
-print("Corrélation du prix avec les autres variables :")
-print(ev[["notoriete_artiste", "capacite", "samedi"]].corrwith(ev["prix_moyen_eur"]).round(2))
+# Lecture
+# On garde les 92 soirees de la question 1
+# Le prix moyen va de 18 a 137 euros
 
-# Partie 1
-# On met le prix dans le modele avec les autres variables
-modele = LinearRegression().fit(ev[colonnes], ev["billets_vendus"])
-coef_prix = modele.coef_[colonnes.index("prix_moyen_eur")]
-print(f"\nModèle billets ~ notoriété + capacité + samedi + prix")
-print(f"  coefficient du prix : {coef_prix:.1f} billets par euro en plus")
+
+# ETAPE 2 le prix tout seul
+
+print(df["prix_moyen_eur"].corr(df["billets_vendus"]).round(2))
+print(df[["notoriete_artiste", "capacite", "samedi", "prix_moyen_eur"]].corr().round(2))
+
+# Lecture
+# Le prix seul est un peu lie aux ventes
+# Mais une vedette connue peut etre chere et remplir quand meme
+# Il faut donc lire le prix avec les autres variables
+# Le prix est peu lie a la notoriete donc le melange reste limite
+
+
+# ETAPE 3 le prix dans la regression avec plusieurs variables
+
+y = df["billets_vendus"]
+X_sans_prix = df[["notoriete_artiste", "capacite", "samedi"]]
+X = df[["notoriete_artiste", "capacite", "samedi", "prix_moyen_eur"]]
+
+modele = LinearRegression()
+modele.fit(X, y)
+print(modele.coef_, modele.intercept_)
+coef_prix = modele.coef_[3]
+print("coefficient du prix", round(coef_prix, 1))
 
 # On regarde si le prix aide a prevoir des soirees jamais vues
-sans_prix = cross_val_score(LinearRegression(), ev[colonnes[:-1]], ev["billets_vendus"], cv=cv, scoring="r2")
-avec_prix = cross_val_score(LinearRegression(), ev[colonnes], ev["billets_vendus"], cv=cv, scoring="r2")
-print(f"  R² validation croisée sans le prix : {sans_prix.mean():.3f}")
-print(f"  R² validation croisée avec le prix : {avec_prix.mean():.3f}")
+cv = KFold(5, shuffle=True, random_state=42)
+scores_sans_prix = cross_val_score(LinearRegression(), X_sans_prix, y, cv=cv, scoring="r2")
+scores_avec_prix = cross_val_score(LinearRegression(), X, y, cv=cv, scoring="r2")
+print("sans le prix", round(scores_sans_prix.mean(), 3), round(scores_sans_prix.std(), 3))
+print("avec le prix", round(scores_avec_prix.mean(), 3), round(scores_avec_prix.std(), 3))
 
-# Partie 2
-# On verifie que le coefficient du prix est stable
-# On refait le modele sur chaque paquet de la validation croisee
-# On regarde si le coefficient change beaucoup
-# On regarde aussi si son signe change
+# Lecture
+# Un euro de plus fait perdre environ 11 billets par soiree
+# Le prix ameliore un peu la prevision sur des soirees non vues
+
+
+# ETAPE 4 le coefficient est il stable
+
+# On refait le modele sur chaque paquet d apprentissage
+# Vingt decoupages de cinq paquets donnent cent modeles
 coefs = []
-for graine in range(20):  # Vingt decoupages donnent cent modeles
-    kf = KFold(n_splits=5, shuffle=True, random_state=graine)
-    for idx_train, _ in kf.split(ev):
-        m = LinearRegression().fit(ev[colonnes].iloc[idx_train], ev["billets_vendus"].iloc[idx_train])
-        coefs.append(m.coef_[colonnes.index("prix_moyen_eur")])
-coefs = np.array(coefs)
-print(f"\nCoefficient du prix sur 100 sous-échantillons : de {coefs.min():.1f} à {coefs.max():.1f}"
-      f" (toujours négatif : {(coefs < 0).all()})")
+for graine in range(20):
+    kf = KFold(5, shuffle=True, random_state=graine)
+    for idx_train, idx_test in kf.split(X):
+        m = LinearRegression()
+        m.fit(X.iloc[idx_train], y.iloc[idx_train])
+        coefs.append(m.coef_[3])
+coefs = pd.Series(coefs)
+print(coefs.describe().round(1))
+print("toujours negatif", (coefs < 0).all())
 
-# On refait le modele sans les trois prix bloques
-m_sp = LinearRegression().fit(ev.loc[~plancher, colonnes], ev.loc[~plancher, "billets_vendus"])
-print(f"Sans les 3 prix plancher : {m_sp.coef_[colonnes.index('prix_moyen_eur')]:.1f} billets par euro")
+# On refait le modele sans les trois prix bloques vers 18 euros
+plancher = df["evenement_id"].isin(["EV316", "EV320", "EV329"])
+m = LinearRegression()
+m.fit(X[~plancher], y[~plancher])
+print("sans les prix bloques", round(m.coef_[3], 1))
 
 # On refait le modele avec le genre en plus
 # Le sport coute beaucoup moins cher que le reste
-X_genre = pd.get_dummies(ev[colonnes + ["genre"]], drop_first=True, dtype=int)
-m_g = LinearRegression().fit(X_genre, ev["billets_vendus"])
-print(f"Avec le genre en plus     : {m_g.coef_[list(X_genre.columns).index('prix_moyen_eur')]:.1f} billets par euro")
+genres = pd.get_dummies(df["genre"], prefix="genre", drop_first=True, dtype=int)
+X_genre = pd.concat([X, genres], axis=1)
+m = LinearRegression()
+m.fit(X_genre, y)
+print("avec le genre", round(m.coef_[3], 1))
 
 plt.figure(figsize=(6, 4))
-plt.hist(coefs, bins=20, color="steelblue")
+plt.hist(coefs, bins=20)
 plt.axvline(0, color="red", linestyle="--", label="aucun effet")
-plt.axvline(coef_prix, color="black", label=f"modèle complet ({coef_prix:.1f})")
-plt.xlabel("billets perdus par euro de hausse (coefficient du prix)")
-plt.ylabel("nombre de modèles")
-plt.title("Coefficient du prix sur 100 sous-échantillons")
+plt.axvline(coef_prix, color="black", label="modele complet")
+plt.xlabel("billets perdus par euro de hausse")
+plt.ylabel("nombre de modeles")
+plt.title("Coefficient du prix sur 100 sous echantillons")
 plt.legend()
 plt.tight_layout()
 plt.savefig("figures/q2_stabilite_coef_prix.png", dpi=150)
 
-# Partie 3
-# On simule une hausse de dix pour cent sur toute la saison
+# Lecture
+# Le coefficient va de moins 16 a moins 7
+# Il reste toujours negatif
+# Sans les prix bloques et avec le genre il ne bouge presque pas
+
+
+# ETAPE 5 simuler une hausse de dix pour cent
+
+X_hausse = X.copy()
+X_hausse["prix_moyen_eur"] = X["prix_moyen_eur"] * 1.10
+
 # Quatre soirees depasseraient le prix le plus haut du fichier
 # Pour elles le modele va au dela des donnees
-hausse = ev[colonnes].copy()
-hausse["prix_moyen_eur"] = hausse["prix_moyen_eur"] * 1.10
-hors_domaine = (hausse["prix_moyen_eur"] > ev["prix_moyen_eur"].max()).sum()
-print(f"\nÉvénements qui sortiraient du domaine observé : {hors_domaine}")
+print("hors du domaine", (X_hausse["prix_moyen_eur"] > X["prix_moyen_eur"].max()).sum())
 
-billets_avant = modele.predict(ev[colonnes])
-billets_apres = modele.predict(hausse)
-ca_avant = (billets_avant * ev["prix_moyen_eur"]).sum()
-ca_apres = (billets_apres * hausse["prix_moyen_eur"]).sum()
-
+billets_avant = modele.predict(X)
+billets_apres = modele.predict(X_hausse)
 perte = billets_avant.sum() - billets_apres.sum()
-print(f"Billets vendus sur la saison : {perte:.0f} de moins ({-perte / billets_avant.sum():+.1%})")
-print(f"  soit en moyenne {perte / len(ev):.0f} billets de moins par soirée")
-print(f"Chiffre d'affaires billetterie : {ca_apres / ca_avant - 1:+.1%}")
+print("billets perdus sur la saison", round(perte))
+print("en pourcentage", round(-perte / billets_avant.sum() * 100, 2))
+print("par soiree", round(perte / len(df)))
+
+ca_avant = (billets_avant * X["prix_moyen_eur"]).sum()
+ca_apres = (billets_apres * X_hausse["prix_moyen_eur"]).sum()
+print("chiffre d affaires en pourcentage", round((ca_apres / ca_avant - 1) * 100, 2))
 
 # On calcule une fourchette avec le coefficient le plus faible et le plus fort
+hausse_euros = (X_hausse["prix_moyen_eur"] - X["prix_moyen_eur"]).sum()
 for c in [coefs.min(), coefs.max()]:
-    p = -c * (hausse["prix_moyen_eur"] - ev["prix_moyen_eur"]).sum()
-    print(f"  avec un coefficient de {c:.1f} : {p:.0f} billets de moins ({-p / billets_avant.sum():+.1%})")
+    p = -c * hausse_euros
+    print("coefficient", round(c, 1), "billets perdus", round(p), "pourcentage", round(-p / billets_avant.sum() * 100, 2))
 
 # On calcule ce que le bar perd avec moins de spectateurs
-billets = pd.read_csv("data/Dome_billets.csv").drop_duplicates()
-conso_moy = billets.loc[billets["zone"] != "loge", "conso_bar_eur"].mean()
-print(f"Conso moyenne au bar hors loge : {conso_moy:.2f} € -> manque à gagner bar ≈ {perte * conso_moy:.0f} €")
+# Les loges ont un forfait donc on les laisse de cote
+billets = charger_billets(verbose=False)
+conso_moyenne = billets.loc[billets["zone"] != "loge", "conso_bar_eur"].mean()
+print("conso moyenne hors loge", round(conso_moyenne, 2), "perte bar", round(perte * conso_moyenne))
 
-# On regarde la perte selon le prix de depart
-# Plus le prix est haut plus la perte est grande
-ev["billets_perdus"] = billets_avant - billets_apres
-ev["tranche_prix"] = pd.cut(ev["prix_moyen_eur"], [0, 50, 75, 100, 140],
-                            labels=["< 50 €", "50-75 €", "75-100 €", "> 100 €"])
-print("\nBillets perdus par soirée selon le prix de départ")
-print(ev.groupby("tranche_prix", observed=True)["billets_perdus"].agg(["mean", "count"]).round(0))
+# Lecture
+# On perdrait environ 7150 billets soit environ 1 pour cent
+# La recette billetterie monterait d environ 8 pour cent
+# Le bar perdrait environ 40000 euros
 
-t = ev.groupby("tranche_prix", observed=True)["billets_perdus"].mean()
+
+# ETAPE 6 la perte selon le prix de depart
+
+df["billets_perdus"] = billets_avant - billets_apres
+df["tranche_prix"] = pd.cut(df["prix_moyen_eur"], [0, 50, 75, 100, 140],
+                            labels=["moins de 50", "50 a 75", "75 a 100", "plus de 100"])
+perte_par_tranche = df.groupby("tranche_prix", observed=True)["billets_perdus"].mean()
+print(perte_par_tranche.round(0))
+print(df.groupby("tranche_prix", observed=True).size())
+
 plt.figure(figsize=(6, 4))
-plt.bar(t.index.astype(str), t.values, color="darkorange")
-plt.ylabel("billets perdus par soirée")
-plt.xlabel("prix moyen actuel")
-plt.title("Effet prévu d'une hausse de 10 % du prix")
+plt.bar(perte_par_tranche.index.astype(str), perte_par_tranche.values)
+plt.xlabel("prix moyen actuel en euros")
+plt.ylabel("billets perdus par soiree")
+plt.title("Effet prevu d une hausse de 10 pour cent du prix")
 plt.tight_layout()
 plt.savefig("figures/q2_billets_perdus_par_tranche.png", dpi=150)
+
+# Reponse
+# La phrase est fausse au sens strict car on perd des billets
+# Mais la perte est petite et la recette monte
+# Il faut faire la hausse en entier sous 75 euros
+# Il faut une hausse plus petite au dessus de 100 euros
+# Il faut tester sur quelques soirees avant toute la saison
