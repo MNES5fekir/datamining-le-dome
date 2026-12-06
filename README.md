@@ -13,6 +13,7 @@ python src/q1_remplissage.py
 python src/q2_prix.py
 python src/q3_prevision.py
 python src/q7_segments.py
+python src/q8_leviers.py
 ```
 
 Les graphiques sont enregistrés dans le dossier `figures/`. Les fichiers de départ sont dans `data/` et on ne les modifie jamais, tout le nettoyage se fait dans `src/nettoyage.py`. Quand on le lance seul, il écrit les deux fichiers nettoyés dans `data/propre/` (dossier non versionné, il se recrée à chaque fois). Le fichier `src/modele_ventes.py` contient les fonctions de la question 3 qui pourront resservir pour les autres questions sur les ventes.
@@ -179,3 +180,56 @@ DBSCAN ne trouve que 2 ou 3 groupes, qui séparent surtout les déjà venus des 
 | Loges premium | 7 % | Presque tous en loge, 27 € au bar, soit 5 fois plus que les autres |
 
 L'âge, le prix payé et l'heure d'arrivée bougent très peu d'un groupe à l'autre. Ce qui sépare vraiment les publics, c'est le fait d'être déjà venu, le moment de l'achat et la loge. Pour le Dôme, ça veut dire que traiter tout le monde pareil fait passer à côté de quatre publics qui n'ont pas les mêmes besoins : la Q8 propose une action pour chacun.
+
+## Question 8 : quel levier pour chaque public, et lequel fait vivre la billetterie ?
+
+La direction me demande deux choses : quelle action mener avec chacun des quatre publics trouvés en Q7 (abonnement, offre famille, avant-première ou rien), et quel public fait vraiment vivre la billetterie. Le code est dans `src/q8_leviers.py` ; il réutilise le public de chaque spectateur que la Q7 enregistre dans `data/propre/publics_q7.csv`, donc il faut lancer la Q7 avant.
+
+Plutôt que de choisir un levier au feeling, j'ai d'abord voulu comprendre ce qui fait revenir un spectateur, puisque trois des quatre leviers servent justement à faire revenir les gens. J'ai donc procédé par découverte : regarder les données, essayer plusieurs algorithmes, et ne garder que ce qui tient.
+
+**Le poids de chaque public.** Le fichier des billets n'est qu'un échantillon (environ 7 billets par soirée), donc je compare des parts et jamais des montants totaux. En plus des parts de spectateurs et de chiffre d'affaires, j'ai calculé « l'argent qui ne revient pas » : ce que dépensent (billet + bar) les spectateurs qui ne reviennent pas la saison suivante. C'est exactement ce qu'un levier de fidélisation peut aller rechercher.
+
+| Public | Part des spectateurs | Part du CA billetterie | Part de l'argent qui ne revient pas | Reviennent |
+|---|---|---|---|---|
+| Habitués | 34 % | 34 % | 17 % | 80 % |
+| Nouveaux venus | 43 % | 45 % | **62 %** | 43 % |
+| Anticipateurs | 16 % | 15 % | 15 % | 57 % |
+| Loges premium | 7 % | 7 % | 5 % | 73 % |
+
+Les Nouveaux venus font vivre la billetterie (45 % du chiffre d'affaires) mais ils représentent à eux seuls 62 % de l'argent qui part chaque année. Les Loges premium pèsent 28 % du chiffre d'affaires du bar pour 7 % du public, mais le nettoyage a montré que la dépense au bar en loge n'est pas mesurée comme ailleurs (jamais sous 18 €, sans doute un forfait) : je ne m'appuie donc pas sur ce chiffre pour décider.
+
+**Ce qui fait revenir un spectateur.** J'ai d'abord regardé le taux de retour selon chaque information, une par une. Le fait d'être déjà venu écrase tout : 80 % des déjà venus reviennent contre 44 % des autres, soit 36 points d'écart. L'âge, la zone, le genre et le jour font bouger le taux de 13 à 16 points, et le délai d'achat de 5 points seulement.
+
+Pour vérifier si un algorithme trouvait mieux en combinant tout, j'ai essayé de prédire « revient la saison suivante » avec plusieurs méthodes vues en cours. Je les ai comparées avec l'AUC en validation croisée (5 paquets, répétée 5 fois) : 0,5 veut dire pas mieux que le hasard, 1 veut dire parfait. La validation croisée est importante ici, parce qu'un modèle jugé sur les spectateurs qu'il a appris aurait l'air bien meilleur qu'il ne l'est.
+
+| Méthode | AUC |
+|---|---|
+| Déjà venu seul | 0,68 |
+| Public de la Q7 seul | 0,69 |
+| **Déjà venu + âge (régression logistique)** | **0,71** |
+| Régression logistique avec toutes les infos | 0,70 |
+| Forêt aléatoire avec toutes les infos | 0,70 |
+| Arbre de décision à 3 niveaux | 0,68 |
+| Arbre de décision à 6 niveaux | 0,67 |
+
+Tous les modèles tournent autour de 0,7 et leurs marges d'erreur se recouvrent. Ajouter toutes les informations ne fait gagner que 2 points par rapport à « déjà venu » seul, et l'arbre à 6 niveaux fait moins bien que celui à 3 : il apprend le hasard de l'échantillon. J'ai donc gardé le modèle le plus simple, « déjà venu + âge », qui fait aussi bien que la forêt aléatoire et qui s'explique en une phrase :
+
+| | Moins de 45 ans | 45 ans et plus |
+|---|---|---|
+| Déjà venu | 82 % reviennent | 73 % reviennent |
+| Jamais venu | 47 % reviennent | **32 % reviennent** |
+
+Le public le plus fragile est donc celui qui vient pour la première fois, surtout après 45 ans.
+
+**Mon levier pour chaque public.** Les données ne contiennent aucune campagne passée, donc je ne peux pas mesurer l'effet d'un levier. Je chiffre un scénario : le levier fait gagner 10 points de taux de retour dans le public visé, projeté sur 10 000 spectateurs.
+
+| Public | Levier | Pourquoi | Ce que ça rapporte (+10 points, pour 10 000 spectateurs) |
+|---|---|---|---|
+| **Nouveaux venus** | **Offre de retour** (réduction sur un 2e spectacle, envoyée après la première venue), à pousser en priorité chez les 45 ans et plus | 62 % de l'argent qui ne revient pas, et c'est là que le taux de retour a le plus de marge (43 %) | ≈ 430 spectateurs et ≈ 33 600 € |
+| **Habitués** | **Abonnement** | Ils reviennent déjà à 80 % : l'abonnement sécurise ce chiffre d'affaires à l'avance plutôt que de payer un retour déjà acquis | Le calcul donne ≈ 340 spectateurs, mais passer de 80 à 90 % est bien plus dur que de 43 à 53 % |
+| **Anticipateurs** | **Avant-première / prévente** | Ils achètent 3 mois avant : leur ouvrir la vente en premier les récompense et lance les ventes tôt | ≈ 160 spectateurs et ≈ 11 100 € |
+| **Loges premium** | **Rien** sur le prix | Déjà fidèles (73 %) et ce sont eux qui dépensent le plus (92 € en moyenne) : une remise coûterait plus qu'elle ne rapporterait | — |
+
+Je ne recommande pas l'offre famille : rien dans les données ne permet de repérer une famille (pas de nombre de billets par commande, et l'âge 12 était une valeur par défaut). C'est une information que le Dôme devrait commencer à collecter.
+
+**Ma recommandation.** Le chiffre : les Nouveaux venus apportent 45 % de la billetterie mais 62 % de l'argent qui ne revient pas, et seulement 43 % reviennent. La décision : mettre l'effort de fidélisation sur eux, avec une offre de retour envoyée après leur première venue, en commençant par les 45 ans et plus (32 % de retour seulement). Ce que ça rapporte : chaque gain de 10 points de retour sur ce public vaut environ 430 spectateurs et 33 600 € pour 10 000 spectateurs. Comme ce gain reste une hypothèse, je conseille de tester l'offre sur une partie des nouveaux venus et de comparer avec ceux qui ne la reçoivent pas avant de la généraliser.
