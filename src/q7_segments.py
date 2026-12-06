@@ -30,8 +30,9 @@ bi = charger_billets()
 variables = ["age", "prix_paye_eur", "achat_jours_avant", "conso_bar_eur",
              "arrivee_min_avant", "deja_venu_num"]
 
-# On écarte les billets sans prix (invitations) ou sans conso connue (17 billets).
-d = bi.dropna(subset=["prix_paye_eur", "conso_bar_eur"]).copy()
+# On écarte les invitations (payées 0 €, le prix ne veut rien dire) et les billets
+# sans conso connue : 17 billets au total.
+d = bi[~bi["invitation"]].dropna(subset=["conso_bar_eur"]).copy()
 # Âge manquant -> âge médian, pour ne pas perdre ces spectateurs pour une seule info.
 d["age"] = d["age"].fillna(d["age"].median())
 d["deja_venu_num"] = (d["deja_venu"] == "oui").astype(int)
