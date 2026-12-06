@@ -136,3 +136,13 @@ Pour la marge d'erreur, on a pris toutes les erreurs faites sur des soirées non
 Avec ce modèle, on se trompe en moyenne de 750 billets, contre 1 390 si on annonce simplement la moyenne de la saison : l'erreur est presque divisée par deux.
 
 Ce qu'on conseille au Dôme, c'est d'annoncer deux chiffres au producteur : la prévision du modèle, et le bas de la fourchette comme engagement, puisque 9 soirées sur 10 vendent au moins ce chiffre. Il faudra aussi vérifier avec le Dôme quelle colonne du jour est la bonne : c'est le samedi de `jour_semaine` qui améliore la prévision, pas celui calculé depuis la date, donc c'est plutôt la date qui semble fausse.
+
+## Question 9 : où se concentrent les spectateurs, quelles entrées saturent, et y a-t-il des comportements atypiques ?
+
+*Travail réalisé par sybel ashley. Code : `notebooks/09_salle_arrivees.ipynb` et `src/salle.py` (branche `q9-salle`).*
+
+- **Pics d'arrivée** : 48 % des billets arrivent entre 0 et 40 minutes avant le début. Le pic est en gradin bas, 30 à 40 minutes avant (6,9 % des billets).
+- **Retardataires** : 30 billets (4,3 %), surtout en gradin haut (13) et gradin bas (10).
+- **Entrées saturées** : non mesurable. Le fichier n'a aucune colonne de porte d'entrée. Recommandation : mesurer les passages par porte à la billetterie.
+- **Comportements atypiques** : 22 billets (3 %) avec DBSCAN (`eps` = 1,2, `min_samples` = 8). 16 d'entre eux ont été achetés au moins 90 jours avant, contre 6 % des autres. Le résultat dépend de `eps` (de 2 % à 9 % selon le réglage) : c'est une tendance, pas un groupe.
+- **Recommandation** : prévoir le contrôle et l'ouverture des accès à partir de 40 minutes avant le début. Gain non chiffré tant que les passages par porte ne sont pas mesurés.
