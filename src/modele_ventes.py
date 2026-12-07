@@ -1,78 +1,72 @@
-"""
-Outils pour la prévision des ventes (question 3), écrits pour être réutilisés
-par les questions suivantes qui travaillent sur les ventes (prix, erreurs par
-genre). On les garde à un seul endroit pour que toutes ces questions utilisent
-exactement les mêmes événements et la même façon de mesurer l'erreur.
-"""
+# Outils communs aux questions 3 et 4
+# Les deux questions utilisent les memes soirees
+# Elles mesurent aussi l erreur de la meme facon
+
 import numpy as np
 import pandas as pd
-from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import KFold
 
 from nettoyage import charger_evenements
 
-# Ce qui est connu TROIS MOIS avant la date : l'artiste (notoriété), le genre,
-# le jour, la configuration de salle (capacité) et le prix affiché.
-# billets_vendus est la réponse : elle n'existe pas encore à ce moment-là.
-NB_REPETITIONS = 20   # nombre de fois où l'on refait la validation croisée
+# On refait la validation croisee 20 fois
+NB_TOURS = 20
 
 
 def evenements_modelisables():
-    """Les 92 événements où les ventes et la notoriété sont connues."""
-    ev = charger_evenements(verbose=False)
-    ev = ev.dropna(subset=["billets_vendus", "notoriete_artiste"]).reset_index(drop=True)
-    # Deux colonnes 0/1 construites à la main plutôt qu'avec get_dummies sur
-    # toutes les modalités : avec 92 lignes, chaque colonne en plus coûte cher
-    # (voir Q3 : les 6 jours en colonnes font moins bien que le seul samedi).
-    ev["samedi"] = (ev["jour_semaine"] == "sam").astype(int)
-    ev["rap"] = (ev["genre"] == "rap").astype(int)
-    return ev
+    # On garde les 92 soirees avec des ventes et une notoriete connues
+    df = charger_evenements(verbose=False)
+    df = df.dropna(subset=["billets_vendus", "notoriete_artiste"]).reset_index(drop=True)
+    # Une colonne samedi oui ou non
+    df["samedi"] = (df["jour_semaine"] == "sam").astype(int)
+    # Une colonne rap oui ou non pour la question 4
+    df["rap"] = (df["genre"] == "rap").astype(int)
+    return df
 
 
-def tableau_X(ev, colonnes):
-    """Colonnes explicatives ; les colonnes texte passent en 0/1."""
-    return pd.get_dummies(ev[colonnes], drop_first=True, dtype=int)
+def prevision_hors_echantillon(df, colonnes, modele, cible="billets", nb_tours=NB_TOURS):
+    # Chaque soiree est predite par un modele qui ne l a pas vue
+    # On fait une validation croisee en 5 paquets
+    # On la refait nb_tours fois avec un decoupage different
+    # Le resultat a une ligne par tour et une colonne par soiree
 
+    # Les colonnes texte passent en colonnes de 0 et de 1
+    X = pd.get_dummies(df[colonnes], drop_first=True, dtype=int)
 
-def predictions_hors_echantillon(ev, colonnes, modele=None, cible="billets",
-                                 n_repetitions=NB_REPETITIONS):
-    """
-    Pour chaque événement, la prévision faite par un modèle qui ne l'a PAS vu.
-
-    On refait n_repetitions fois une validation croisée à 5 paquets avec un
-    tirage différent. Chaque événement reçoit donc une prévision par tour ;
-    on renvoie le tableau (tours x événements).
-
-    cible="billets" : on prédit directement le nombre de billets.
-    cible="taux"    : on prédit le taux de remplissage, puis on le multiplie
-                      par la capacité (le modèle de la question 1).
-    """
-    if modele is None:
-        modele = LinearRegression()
-    X = tableau_X(ev, colonnes)
-    y = ev["billets_vendus"] if cible == "billets" else ev["taux_remplissage"]
-    toutes = np.zeros((n_repetitions, len(ev)))
-    for tour in range(n_repetitions):
-        cv = KFold(n_splits=5, shuffle=True, random_state=tour)
-        for idx_app, idx_test in cv.split(X):
-            modele.fit(X.iloc[idx_app], y.iloc[idx_app])
-            toutes[tour, idx_test] = modele.predict(X.iloc[idx_test])
+    # On predit les billets ou le taux de remplissage
     if cible == "taux":
-        toutes = toutes * ev["capacite"].values
-    # On ne peut pas vendre plus de billets que de places : on plafonne.
-    return np.minimum(toutes, ev["capacite"].values)
+        y = df["taux_remplissage"]
+    else:
+        y = df["billets_vendus"]
+
+    previsions = np.zeros((nb_tours, len(df)))
+    for tour in range(nb_tours):
+        cv = KFold(5, shuffle=True, random_state=tour)
+        for idx_train, idx_test in cv.split(X):
+            if modele == "moyenne":
+                # Le modele de reference donne la moyenne des soirees vues
+                previsions[tour, idx_test] = y.iloc[idx_train].mean()
+            else:
+                # On apprend sur 4 paquets et on predit le cinquieme
+                modele.fit(X.iloc[idx_train], y.iloc[idx_train])
+                previsions[tour, idx_test] = modele.predict(X.iloc[idx_test])
+
+    # Un taux devient un nombre de billets
+    if cible == "taux":
+        previsions = previsions * df["capacite"].values
+
+    # On ne vend pas plus de billets que de places
+    return np.minimum(previsions, df["capacite"].values)
 
 
-def scores(vrai, predit):
-    """MAE et RMSE en billets, R² : les trois mesures du cours pour un nombre."""
-    erreur = vrai - predit
-    mae = np.mean(np.abs(erreur))
-    rmse = np.sqrt(np.mean(erreur ** 2))
-    r2 = 1 - np.sum(erreur ** 2) / np.sum((vrai - vrai.mean()) ** 2)
-    return mae, rmse, r2
-
-
-def scores_par_tour(ev, predictions):
-    """Un jeu de scores par répétition -> on annonce moyenne ± écart-type."""
-    y = ev["billets_vendus"].values
-    return pd.DataFrame([scores(y, p) for p in predictions], columns=["MAE", "RMSE", "R2"])
+def scores_par_tour(df, previsions):
+    # On calcule MAE RMSE et R2 pour chaque tour
+    # Ce sont les mesures du cours pour predire un nombre
+    y = df["billets_vendus"].values
+    lignes = []
+    for p in previsions:
+        erreur = y - p
+        mae = np.mean(np.abs(erreur))
+        rmse = np.mean(erreur ** 2) ** 0.5
+        r2 = 1 - np.sum(erreur ** 2) / np.sum((y - y.mean()) ** 2)
+        lignes.append([mae, rmse, r2])
+    return pd.DataFrame(lignes, columns=["MAE", "RMSE", "R2"])

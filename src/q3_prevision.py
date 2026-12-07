@@ -1,173 +1,170 @@
-"""
-Question 3 — Trois mois avant la date, combien de billets annoncer au producteur ?
+# Question 3 sur la prevision des ventes trois mois avant
+# On predit un nombre de billets donc c est une regression
+# On suit les etapes vues en cours
+# On compare plusieurs modeles sur des soirees jamais vues
+# On garde le meilleur et on donne une fourchette
 
-C'est une RÉGRESSION : on prédit un nombre (des billets) et on a la réponse
-pour 92 événements passés -> apprentissage supervisé.
-
-Démarche :
-  0. Ce qu'on a le droit d'utiliser à J-90 (pas de fuite de données).
-  1. Comparer plusieurs modèles sur des événements qu'ils n'ont pas vus :
-     validation croisée à 5 paquets, refaite 20 fois avec des tirages
-     différents (92 lignes, un seul découpage mentirait). Le point de
-     comparaison est le modèle « moyenne ».
-  2. Garder le meilleur, contrôler ses résidus.
-  3. Donner une fourchette, pas seulement un chiffre, et vérifier qu'elle tient.
-"""
-import os
-
+import numpy as np
+import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-from sklearn.dummy import DummyRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from modele_ventes import (evenements_modelisables, predictions_hors_echantillon,
-                           scores_par_tour)
+from modele_ventes import evenements_modelisables, prevision_hors_echantillon, scores_par_tour
 from nettoyage import charger_billets
 
-ev = evenements_modelisables()
-y = ev["billets_vendus"]
-print("Événements utilisés :", len(ev))
 
-# ---------------------------------------------------------------------------
-# 0. Ce qu'on sait à J-90
-# ---------------------------------------------------------------------------
-# On pourrait penser à utiliser les premières ventes. Le fichier billets dit
-# que c'est impossible : à trois mois de la date, presque rien n'est vendu.
-bi = charger_billets(verbose=False)
-part_j90 = (bi["achat_jours_avant"] >= 90).mean()
-print(f"Billets achetés 90 jours ou plus avant la date : {part_j90:.1%}")
-print(f"Délai d'achat médian : {bi['achat_jours_avant'].median():.0f} jours")
-# -> à J-90, on ne peut s'appuyer que sur les caractéristiques de la soirée :
-#    notoriété, capacité, prix, jour, genre. Toute colonne calculée à partir
-#    des ventes (taux de remplissage, billets du fichier billets) serait une
-#    fuite : le modèle lirait la réponse.
+# ETAPE 1 charger et regarder
 
-# ---------------------------------------------------------------------------
-# 1. Comparaison des modèles, sur des événements non vus
-# ---------------------------------------------------------------------------
+df = evenements_modelisables()
+y = df["billets_vendus"]
+print(df.shape)
+
+# On regarde si les premieres ventes sont connues trois mois avant
+billets = charger_billets(verbose=False)
+print("achetes 90 jours avant ou plus", round((billets["achat_jours_avant"] >= 90).mean() * 100, 1))
+print("delai d achat median", billets["achat_jours_avant"].median())
+
+# Lecture
+# Seulement 8 pour cent des billets sont vendus trois mois avant
+# On ne peut donc pas utiliser les premieres ventes
+# On garde ce qui est connu a l annonce
+# Notoriete capacite prix jour et genre
+# Le taux de remplissage serait une fuite de donnees
+
+
+# ETAPE 2 le choix de k pour le kNN
+
 base = ["notoriete_artiste", "capacite", "prix_moyen_eur"]
-candidats = {
-    # Le modèle le plus bête : la moyenne des ventes pour tout le monde.
-    "modèle « moyenne »": (DummyRegressor(strategy="mean"), base, "billets"),
-    # Le modèle de la question 1 : on prédit le taux, puis x capacité.
-    "Q1 : taux de remplissage x capacité": (LinearRegression(), base, "taux"),
-    "billets ~ notoriété + capacité": (LinearRegression(), base[:2], "billets"),
-    "billets ~ notoriété + capacité + prix": (LinearRegression(), base, "billets"),
-    "  + les 6 jours en colonnes": (LinearRegression(), base + ["jour_semaine"], "billets"),
-    "  + le seul samedi (oui/non)": (LinearRegression(), base + ["samedi"], "billets"),
-    "  + samedi + les 6 genres": (LinearRegression(), base + ["samedi", "genre"], "billets"),
-}
 
-# kNN en régression (cours séance 4) : même entrées que le meilleur modèle
-# linéaire, standardisées DANS le pipeline (sinon la capacité, qui va jusqu'à
-# 15 800, écraserait tout le reste dans la distance).
-print("\nkNN : choix de k (MAE moyenne en billets)")
+# Le kNN calcule des distances
+# On standardise sinon la capacite compte beaucoup plus que le reste
 for k in [3, 5, 7, 9, 11, 15, 21]:
     knn = make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=k))
-    p = predictions_hors_echantillon(ev, base + ["samedi"], knn, n_repetitions=10)
-    print(f"  k = {k:2d} : {scores_par_tour(ev, p)['MAE'].mean():.0f}")
-# k = 5 donne le meilleur score. Attention : il est choisi en regardant ces
-# mêmes scores, son résultat est donc un peu flatté (cours : fuite par réglage).
-candidats["kNN, k = 5 (standardisé)"] = (
-    make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=5)), base + ["samedi"], "billets")
+    p = prevision_hors_echantillon(df, base + ["samedi"], knn, nb_tours=10)
+    print("k", k, "MAE", round(scores_par_tour(df, p)["MAE"].mean()))
 
-print("\nErreur sur des événements non vus (20 validations croisées à 5 paquets)")
-print(f"{'modèle':40s} {'MAE':>12s} {'RMSE':>6s} {'R²':>6s}")
-resultats = {}
-for nom, (modele, colonnes, cible) in candidats.items():
-    s = scores_par_tour(ev, predictions_hors_echantillon(ev, colonnes, modele, cible))
-    resultats[nom] = s.mean()
-    print(f"{nom:40s} {s['MAE'].mean():6.0f} ± {s['MAE'].std():3.0f}"
-          f" {s['RMSE'].mean():6.0f} {s['R2'].mean():6.2f}")
+# Lecture
+# k egal 5 donne la plus petite erreur
+# On a choisi k avec ces scores donc son resultat est un peu trop beau
 
-# Lecture :
-# - prédire directement les billets fait mieux que passer par le taux de la Q1 ;
-# - les 6 jours en colonnes font moins bien que le seul samedi : 5 colonnes
-#   pour 92 événements, le modèle apprend le bruit de chaque jour ;
-# - ajouter les 6 genres n'aide pas en moyenne (la question 4 regarde genre
-#   par genre) ;
-# - kNN ne bat pas la droite, et la droite se lit en français : on la garde.
 
-# ---------------------------------------------------------------------------
-# 2. Le modèle retenu
-# ---------------------------------------------------------------------------
-retenu = base + ["samedi"]
-modele = LinearRegression().fit(ev[retenu], y)
-coef = dict(zip(retenu, modele.coef_))
-print("\nModèle retenu : billets = "
-      f"{coef['notoriete_artiste']:.1f} x notoriété "
-      f"{coef['capacite']:+.3f} x capacité "
-      f"{coef['prix_moyen_eur']:+.1f} x prix "
-      f"{coef['samedi']:+.0f} si samedi {modele.intercept_:+.0f}")
-print(f"  +10 points de notoriété   : {10 * coef['notoriete_artiste']:+.0f} billets")
-print(f"  +1 000 places de capacité : {1000 * coef['capacite']:+.0f} billets")
-print(f"  +10 € de prix moyen       : {10 * coef['prix_moyen_eur']:+.0f} billets")
-print(f"  un samedi                 : {coef['samedi']:+.0f} billets")
+# ETAPE 3 comparer les modeles sur des soirees jamais vues
 
-# Les trois prix « plancher » à 18 € (voir nettoyage) : un seul point peut
-# déplacer une droite, on vérifie qu'ils ne font pas le coefficient du prix.
-sans_plancher = ev[ev["prix_moyen_eur"] > 19]
-m_sp = LinearRegression().fit(sans_plancher[retenu], sans_plancher["billets_vendus"])
-print(f"  prix, sans les 3 prix plancher : {10 * m_sp.coef_[retenu.index('prix_moyen_eur')]:+.0f}"
-      " billets pour +10 €")
+modeles = [
+    ["modele moyenne", "moyenne", base, "billets"],
+    ["modele de la Q1 taux fois capacite", LinearRegression(), base, "taux"],
+    ["notoriete et capacite", LinearRegression(), base[:2], "billets"],
+    ["notoriete capacite prix", LinearRegression(), base, "billets"],
+    ["avec les 6 jours", LinearRegression(), base + ["jour_semaine"], "billets"],
+    ["avec le samedi", LinearRegression(), base + ["samedi"], "billets"],
+    ["avec le samedi et les genres", LinearRegression(), base + ["samedi", "genre"], "billets"],
+    ["kNN k egal 5", make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=5)), base + ["samedi"], "billets"],
+]
 
-# Résidus hors échantillon (moyenne des 20 prévisions de chaque événement)
-pred = predictions_hors_echantillon(ev, retenu)
-ev["prevision"] = pred.mean(axis=0)
-ev["residu"] = y - ev["prevision"]
-os.makedirs("data/propre", exist_ok=True)
-ev[["evenement_id", "genre", "jour_semaine", "capacite", "notoriete_artiste",
-    "prix_moyen_eur", "billets_vendus", "prevision", "residu"]].to_csv(
-    "data/propre/q3_previsions_hors_echantillon.csv", index=False)
+for nom, modele, colonnes, cible in modeles:
+    s = scores_par_tour(df, prevision_hors_echantillon(df, colonnes, modele, cible))
+    print(nom, "MAE", round(s["MAE"].mean()), round(s["MAE"].std()),
+          "RMSE", round(s["RMSE"].mean()), "R2", round(s["R2"].mean(), 2))
+
+# Lecture
+# La moyenne se trompe de 1389 billets
+# Predire les billets marche mieux que passer par le taux de la Q1
+# Les 6 jours font moins bien que le samedi seul
+# Les genres n aident pas en moyenne
+# Le kNN fait moins bien que la regression
+# On garde la regression avec le samedi qui se trompe de 746 billets
+
+
+# ETAPE 4 le modele retenu
+
+colonnes = base + ["samedi"]
+X = df[colonnes]
+modele = LinearRegression()
+modele.fit(X, y)
+print(modele.coef_, modele.intercept_)
+
+# On refait le modele sans les trois prix bloques a 18 euros
+sans_plancher = df[df["prix_moyen_eur"] > 19]
+m = LinearRegression()
+m.fit(sans_plancher[colonnes], sans_plancher["billets_vendus"])
+print("coefficient du prix sans les prix bloques", round(m.coef_[2], 1))
+
+# Lecture
+# Dix points de notoriete donnent environ 394 billets
+# Mille places de plus donnent environ 219 billets
+# Dix euros de plus font perdre environ 109 billets
+# Un samedi donne environ 952 billets
+# Les prix bloques ne changent pas le resultat
+
+
+# ETAPE 5 les residus sur des soirees jamais vues
+
+previsions = prevision_hors_echantillon(df, colonnes, LinearRegression())
+df["prevision"] = previsions.mean(axis=0)
+df["residu"] = y - df["prevision"]
 
 fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
-axes[0].scatter(ev["prevision"], y, alpha=0.7)
-lim = [1500, 11000]
-axes[0].plot(lim, lim, "--", color="grey")
-axes[0].set_xlabel("billets prévus (événement non vu)")
-axes[0].set_ylabel("billets réellement vendus")
-axes[0].set_title("Prévu contre réel")
-axes[1].scatter(ev["prevision"], ev["residu"], alpha=0.7)
+axes[0].scatter(df["prevision"], y, alpha=0.7)
+axes[0].plot([1500, 11000], [1500, 11000], "--", color="grey")
+axes[0].set_xlabel("billets prevus sur une soiree non vue")
+axes[0].set_ylabel("billets vendus")
+axes[0].set_title("Prevu contre reel")
+axes[1].scatter(df["prevision"], df["residu"], alpha=0.7)
 axes[1].axhline(0, color="grey", linestyle="--")
-axes[1].set_xlabel("billets prévus")
-axes[1].set_ylabel("résidu (réel - prévu)")
-axes[1].set_title("Résidus : pas de forme ni d'entonnoir")
+axes[1].set_xlabel("billets prevus")
+axes[1].set_ylabel("residu")
+axes[1].set_title("Residus sans forme ni entonnoir")
 plt.tight_layout()
 plt.savefig("figures/q3_prevu_reel_residus.png", dpi=150)
 
-# ---------------------------------------------------------------------------
-# 3. Une fourchette : on se trompe de combien, au pire raisonnable ?
-# ---------------------------------------------------------------------------
-# On prend les erreurs faites sur des événements non vus, et on lit
-# leurs quantiles 10 % et 90 % : 8 soirées sur 10 tombent entre les deux.
-residus_tous = (y.values - pred).ravel()
-bas, haut = np.quantile(residus_tous, [0.10, 0.90])
-print(f"\nFourchette à 80 % : de {bas:+.0f} à {haut:+.0f} billets autour de la prévision")
-# Vérification : la fourchette tient-elle tour par tour ?
-couverture = [np.mean((y.values - p >= bas) & (y.values - p <= haut)) for p in pred]
-print(f"Part des soirées dans la fourchette : {np.mean(couverture):.0%}"
-      f" (de {min(couverture):.0%} à {max(couverture):.0%} selon le tirage)")
-
-# ---------------------------------------------------------------------------
-# 4. L'outil à donner à la programmation
-# ---------------------------------------------------------------------------
-def prevoir(notoriete, capacite, prix, samedi):
-    x = pd.DataFrame([[notoriete, capacite, prix, samedi]], columns=retenu)
-    centre = min(modele.predict(x)[0], capacite)
-    return centre, max(centre + bas, 0), min(centre + haut, capacite)
+# Lecture
+# Les points suivent la diagonale
+# Les residus n ont pas de forme
+# L erreur ne grossit pas pour les grosses soirees
 
 
-print("\nPrévisions types (prix moyen 72 €) : prévision [fourchette à 80 %]")
+# ETAPE 6 la fourchette
+
+# On prend toutes les erreurs sur des soirees jamais vues
+# On garde le quantile 10 et le quantile 90
+residus = pd.Series((y.values - previsions).ravel())
+bas = residus.quantile(0.10)
+haut = residus.quantile(0.90)
+print("fourchette", round(bas), round(haut))
+
+# On verifie que la fourchette contient bien 8 soirees sur 10
+couverture = []
+for p in previsions:
+    dedans = ((y.values - p) >= bas) & ((y.values - p) <= haut)
+    couverture.append(dedans.mean())
+print("part dans la fourchette", round(np.mean(couverture), 2), round(min(couverture), 2), round(max(couverture), 2))
+
+# Lecture
+# On se trompe entre moins 1100 et plus 1180 billets pour 8 soirees sur 10
+# La fourchette tient pour chaque decoupage
+
+
+# ETAPE 7 la decision
+
+# On predit quelques cas types avec un prix de 72 euros
+lignes = []
 for notoriete in [15, 35, 60, 90]:
     for capacite in [6500, 9800, 15800]:
-        ligne = f"  notoriété {notoriete:3d}, {capacite:5d} places : "
         for samedi in [0, 1]:
-            c, b, h = prevoir(notoriete, capacite, 72, samedi)
-            ligne += f"{'samedi ' if samedi else 'semaine'} {c:5.0f} [{b:5.0f}-{h:5.0f}]   "
-        print(ligne)
+            nouveau = pd.DataFrame([[notoriete, capacite, 72, samedi]], columns=colonnes)
+            centre = min(modele.predict(nouveau)[0], capacite)
+            lignes.append([notoriete, capacite, samedi, round(centre),
+                           round(max(centre + bas, 0)), round(min(centre + haut, capacite))])
+
+tableau = pd.DataFrame(lignes, columns=["notoriete", "capacite", "samedi", "prevision", "bas", "haut"])
+print(tableau.to_string(index=False))
+
+# Reponse
+# Le modele se trompe de 750 billets contre 1390 avec la moyenne
+# Il faut annoncer la prevision au producteur
+# Il faut garder le bas de la fourchette comme engagement
