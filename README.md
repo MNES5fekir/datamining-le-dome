@@ -13,7 +13,6 @@ python src/q1_remplissage.py
 python src/q2_prix.py
 python src/q3_prevision.py
 python src/q4_erreurs_genre.py
-python src/q3_prevision.py
 ```
 
 Les graphiques sont enregistrés dans le dossier `figures/`. Les fichiers de départ sont dans `data/` et on ne les modifie jamais, tout le nettoyage se fait dans `src/nettoyage.py`. Quand on le lance seul, il écrit les deux fichiers nettoyés dans `data/propre/` (dossier non versionné, il se recrée à chaque fois). Le fichier `src/modele_ventes.py` contient les fonctions de la question 3 qui pourront resservir pour les autres questions sur les ventes.
