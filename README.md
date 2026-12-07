@@ -12,6 +12,8 @@ python src/nettoyage.py
 python src/q1_remplissage.py
 python src/q2_prix.py
 python src/q3_prevision.py
+python src/q4_erreurs_genre.py
+python src/q3_prevision.py
 ```
 
 Les graphiques sont enregistrés dans le dossier `figures/`. Les fichiers de départ sont dans `data/` et on ne les modifie jamais, tout le nettoyage se fait dans `src/nettoyage.py`. Quand on le lance seul, il écrit les deux fichiers nettoyés dans `data/propre/` (dossier non versionné, il se recrée à chaque fois). Le fichier `src/modele_ventes.py` contient les fonctions de la question 3 qui pourront resservir pour les autres questions sur les ventes.
@@ -136,3 +138,28 @@ Pour la marge d'erreur, on a pris toutes les erreurs faites sur des soirées non
 Avec ce modèle, on se trompe en moyenne de 750 billets, contre 1 390 si on annonce simplement la moyenne de la saison : l'erreur est presque divisée par deux.
 
 Ce qu'on conseille au Dôme, c'est d'annoncer deux chiffres au producteur : la prévision du modèle, et le bas de la fourchette comme engagement, puisque 9 soirées sur 10 vendent au moins ce chiffre. Il faudra aussi vérifier avec le Dôme quelle colonne du jour est la bonne : c'est le samedi de `jour_semaine` qui améliore la prévision, pas celui calculé depuis la date, donc c'est plutôt la date qui semble fausse.
+
+## Question 4 : la prévision se trompe-t-elle toujours pour certains genres ?
+
+La question 3 donne un modèle qui se trompe en moyenne de 750 billets. La direction veut maintenant savoir si ces erreurs tombent au hasard, ou si le modèle se trompe toujours dans le même sens pour certains genres de spectacle. Le code est dans `src/q4_erreurs_genre.py`.
+
+Il faut bien séparer deux choses. Se tromper beaucoup, c'est avoir une grosse erreur moyenne, mais elle peut être tantôt trop haute, tantôt trop basse. Se tromper à chaque fois, c'est avoir une erreur qui va toujours dans le même sens : c'est ce qu'on appelle un biais, et c'est ce que demande la question. On ne cherche donc pas un nouveau modèle, on regarde les résidus (vendu moins prévu) du modèle de la Q3, genre par genre. On prend les résidus calculés sur des soirées que le modèle n'a pas vues, avec les mêmes 20 validations croisées que la Q3, parce que les résidus sur les données d'apprentissage seraient trop petits.
+
+| Genre | Soirées | Biais (billets) | Erreur moyenne | Soirées surestimées |
+|---|---|---|---|---|
+| rap | 13 | -469 | 595 | 85 % |
+| sport | 13 | -124 | 952 | 46 % |
+| rock | 23 | -88 | 777 | 52 % |
+| spectacle | 8 | +73 | 676 | 25 % |
+| concert pop | 26 | +248 | 704 | 38 % |
+| humour | 9 | +399 | 772 | 33 % |
+| tous | 92 | +10 | 746 | 48 % |
+
+Sur toute la saison, le biais est presque nul : le modèle ne penche d'aucun côté en général. Le rap est le seul genre où il se trompe presque toujours dans le même sens : 11 soirées de rap sur 13 vendent moins que prévu, d'environ 470 billets en moyenne. Le sport, lui, a la plus grosse erreur, mais dans les deux sens : on se trompe beaucoup sur le sport, mais pas à chaque fois.
+
+Avant de conclure, on a fait plusieurs vérifications. Le biais du rap ne dépend pas du découpage : sur les 20 validations croisées, il reste toujours entre -512 et -398 billets. On s'est aussi demandé si l'erreur venait du rap ou de la petite salle, puisque 8 des 13 soirées de rap se jouent en 6 500 places. Dans cette même salle, les autres genres vendent plutôt plus que prévu (+455 billets) alors que le rap vend moins (-704). Ce n'est donc pas la taille de salle qui fait l'erreur. Il faut quand même rester prudent : avec 13 soirées de rap, c'est un petit groupe.
+
+Enfin on a testé une correction : ajouter au modèle une colonne « rap oui ou non » et refaire la validation croisée. L'erreur moyenne passe de 746 à 712 billets, soit un gain de 34 billets, plus grand que l'écart entre les tours (15). Ajouter les 6 genres en colonnes ne fait rien gagner : seul le rap pose problème. Comme on a choisi le rap en regardant ces mêmes résidus, ce gain est sans doute un peu trop flatteur. À artiste, salle, prix et jour égaux, une soirée de rap vend environ 610 billets de moins.
+
+Ce qu'on conseille au Dôme, c'est de garder le modèle de la Q3 pour tous les genres sauf le rap, et de retirer environ 600 billets aux prévisions de rap (ou d'ajouter la colonne rap au modèle). Sinon, le Dôme annoncera trop de billets au producteur pour presque toutes les soirées de rap. Il faudra vérifier cette correction sur les soirées de rap de la saison prochaine.
+
